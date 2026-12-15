@@ -209,10 +209,12 @@ def tri6_shape_function_partials_x_and_y(
 
     # TODO: fill out missing parts (or reformulate completely)
     for i in range(3):
-        N6_px[i], N6_py[i] = (4*zeta[i]-1)*[zeta_px[i], zeta_py[i]]
+        N6_px[i], N6_py[i] = (4*zeta[i]-1)*np.array([zeta_px[i], zeta_py[i]])
         j = cyclic_ijk[i+1]
-        N6_px[i+3], N6_py[i+3] = 4*(zeta[i]*np.array([zeta_px[j], zeta_py[j]])) 
-        + 4*zeta[j]*np.array([zeta_px[i], zeta_py[i]])
+        N6_px[i+3], N6_py[i+3] = 4*(
+            zeta[i]*np.array([zeta_px[j], zeta_py[j]])
+            + zeta[j]*np.array([zeta_px[i], zeta_py[i]])
+        )
 
     return N6_px, N6_py
 
@@ -263,9 +265,6 @@ def tri6_Kmatrix(
     fe = np.zeros((12, 1))
 
     # TODO: fill out missing parts (or reformulate completely)
-
-    # TODO: remove/replace this with actual stiffness matrix computation
-    Ke = np.eye(12) * 1.0e6
     # Må finne t*integral(B^T * C * B)dA for elementet
     # Gjer det med gausian integration
     # zeta er midt på linjene
@@ -277,7 +276,17 @@ def tri6_Kmatrix(
 
         if eq is not None:
             # TODO: compute the consistent load vector based on the distributed loads eq
-            fe = np.zeros((12, 1))
+
+            N6 = tri6_shape_functions(zeta)
+            N = np.zeros((2, 12))
+
+            for j in range(6):
+                N[0][2*j] = N6[j]
+                N[1][2*j + 1] = N6[j]
+            
+            b = np.array(eq).reshape(2, 1)
+            fe += th*A*wInt[i]*np.dot(N.T, b)
+
 
     return Ke, fe
 
@@ -305,9 +314,13 @@ def tri6_cornerstresses(
                            [0.0, 0.0, 1.0]])
 
     cornerStresses: list[list[float]] = []
+    
     for i in range(3):
         # TODO: Compute the correct corner stresses here
-        cornerStresses.append([(i + 1) * 1.0, (i + 2) * 1.0, (i + 3) * 1.0])
+        B = tri6_Bmatrix(zetaCorner[i], ex, ey)
+        strain = np.dot(B, elDispVec)
+        stress = np.dot(D, strain).flatten()
+        cornerStresses.append([stress[0], stress[1], stress[2]])
 
     return cornerStresses
 
